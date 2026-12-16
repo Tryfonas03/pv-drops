@@ -6,13 +6,13 @@
 2. Ποσοστό νέφωσης (Open-Meteo Historical, ERA5, ωριαίο): συνολική, χαμηλή, μέση, υψηλή.
 3. Σκόνη (Open-Meteo Air Quality, CAMS, ωριαίο): dust (μg/m³) και aerosol optical depth.
 4. Δορυφορική εικόνα: Meteosat MTG (EUMETSAT EUMETView WMS), Himawari / GOES (NASA GIBS).
+   Εδώ φτιάχνονται μόνο οι διευθύνσεις· τις εικόνες τις φέρνει και τις κρατά ο browser.
 
 Όλοι οι χρόνοι ζητούνται και επιστρέφονται σε UTC.
 """
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import time
 from datetime import date, timedelta
@@ -211,29 +211,13 @@ def image_url(sat: str, layer: str, t_utc: pd.Timestamp, bbox, width: int = 900)
     return f"{GIBS_URL}?{urlencode(params)}"
 
 
-def fetch_image(url: str, use_cache: bool = True) -> bytes | None:
-    """Κατεβάζει την εικόνα. Αν αποτύχει με ακτογραμμή, ξαναδοκιμάζει χωρίς."""
-    WX_CACHE.mkdir(parents=True, exist_ok=True)
-    path = WX_CACHE / (hashlib.md5(url.encode()).hexdigest() + ".png")
-    if use_cache and path.exists():
-        return path.read_bytes()
-    for u in (url, url.replace("%2Cbackgrounds%3Ane_10m_coastline", "").replace("&styles=%2C", "&styles=")):
-        try:
-            r = requests.get(u, timeout=60)
-            if r.status_code == 200 and r.headers.get("content-type", "").startswith("image"):
-                path.write_bytes(r.content)
-                return r.content
-        except requests.RequestException:  # pragma: no cover
-            pass
-    return None
+def image_urls(sat: str, layer: str, t_utc: pd.Timestamp, bbox, width: int = 900) -> list[str]:
+    """Διευθύνσεις εικόνας με σειρά δοκιμής. Για MTG: πρώτα με ακτογραμμή, μετά χωρίς.
 
-
-def image_is_blank(png: bytes) -> bool:
-    """Το GIBS επιστρέφει γκρι/διάφανη εικόνα όταν δεν έχει δεδομένα (π.χ. παλιές ημερομηνίες)."""
-    try:
-        from PIL import Image
-        im = Image.open(io.BytesIO(png)).convert("L").resize((40, 40))
-        px_ = np.asarray(im, dtype=float)
-        return float(px_.std()) < 2.0
-    except Exception:
-        return False
+    Οι εικόνες δεν κατεβαίνουν στον server: ο browser τις φέρνει απευθείας (και οι δύο
+    υπηρεσίες επιτρέπουν CORS) και τις κρατά στη δική του cache.
+    """
+    if sat == "mtg":
+        return [wms_image_url(t_utc, bbox, layer=layer, ns="mtg_fd", width=width, coastline=True),
+                wms_image_url(t_utc, bbox, layer=layer, ns="mtg_fd", width=width, coastline=False)]
+    return [image_url(sat, layer, t_utc, bbox, width)]

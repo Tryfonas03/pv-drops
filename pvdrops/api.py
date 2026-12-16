@@ -1,13 +1,13 @@
 """HTTP API (Starlette). Σερβίρει και το web UI από τον φάκελο web/.
 
-Endpoints (όλα επιστρέφουν JSON, εκτός από την εικόνα):
+Endpoints (όλα επιστρέφουν JSON). Οι δορυφορικές εικόνες δεν περνούν από εδώ: ο browser
+τις φέρνει απευθείας από EUMETSAT / NASA GIBS και τις κρατά στη δική του cache.
     GET  /api/regions                     κατάλογος περιοχών και πηγών
     POST /api/csv/preview                 {content_b64} → στήλες του CSV
     POST /api/load                        {region, start, end, api_key?, csv?} → dataset_id, στήλες
     POST /api/drops                       {dataset_id, pv_cols, threshold, method, max_window,
                                            min_elev, top_n, weather} → πτώσεις, πίνακας, σύνοψη
     POST /api/day                         {dataset_id, index} → ανάλυση μίας πτώσης
-    GET  /api/image?region=&layer=&t=     δορυφορική εικόνα (PNG) ή 404
     GET  /api/runs?limit=50               αποθηκευμένες εκτελέσεις (βάση SQLite)
 """
 from __future__ import annotations
@@ -105,24 +105,12 @@ async def runs(request: Request) -> Response:
     return await _call(db.list_runs, max(1, min(limit, 500)))
 
 
-async def image(request: Request) -> Response:
-    q = request.query_params
-    try:
-        png = await run_in_threadpool(service.satellite_png, q.get("region", ""), q.get("layer", ""), q.get("t", ""))
-    except service.UserError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    if png is None:
-        return JSONResponse({"error": "Δεν υπάρχει εικόνα για αυτή τη στιγμή."}, status_code=404)
-    return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
-
-
 app = Starlette(routes=[
     Route("/api/regions", regions),
     Route("/api/csv/preview", csv_preview, methods=["POST"]),
     Route("/api/load", load, methods=["POST"]),
     Route("/api/drops", drops, methods=["POST"]),
     Route("/api/day", day, methods=["POST"]),
-    Route("/api/image", image),
     Route("/api/runs", runs),
     Mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web"),
 ])

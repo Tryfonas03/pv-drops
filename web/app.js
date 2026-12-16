@@ -14,6 +14,7 @@ const state = {
   day: null,            // απάντηση /api/day
   layer: null,
   busy: false,
+  objectUrls: [],       // blob: URLs των εικόνων που εμφανίζονται (ελευθερώνονται στην αλλαγή)
 };
 
 // ------------------------------------------------------------------ βοηθητικά
@@ -535,28 +536,106 @@ function renderDay() {
   $("#day-errors").replaceChildren(...Object.entries(errs).map(([k, v]) => msg("warn", `${k}: ${v}`)));
 }
 
+// ------------------------------------------------------------------ δορυφορικές εικόνες
+// Ο browser φέρνει τις εικόνες απευθείας από EUMETSAT / NASA GIBS (επιτρέπουν CORS) και τις
+// κρατά στη δική του Cache Storage. Ο server δεν κατεβάζει ούτε αποθηκεύει εικόνες.
+const IMG_CACHE = "pvdrops-satellite-v1";
+const IMG_CACHE_MAX = 200;          // μέγιστος αριθμός εικόνων στην cache του browser
+let imagesRender = 0;
+
+async function openImageCache() {
+  try {
+    return "caches" in window ? await caches.open(IMG_CACHE) : null;
+  } catch {
+    return null;                    // π.χ. ιδιωτική περιήγηση χωρίς Cache Storage
+  }
+}
+
+// Το GIBS δίνει ομοιόμορφη (γκρι/διάφανη) εικόνα όταν δεν έχει δεδομένα για εκείνη τη στιγμή.
+async function isBlankImage(blob) {
+  try {
+    const bmp = await createImageBitmap(blob);
+    const c = document.createElement("canvas");
+    c.width = c.height = 40;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(bmp, 0, 0, 40, 40);
+    const d = ctx.getImageData(0, 0, 40, 40).data;
+    let s = 0, s2 = 0;
+    const n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) {
+      const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      s += g;
+      s2 += g * g;
+    }
+    const mean = s / n;
+    return Math.sqrt(Math.max(0, s2 / n - mean * mean)) < 2;
+  } catch {
+    return false;
+  }
+}
+
+async function trimImageCache(store) {
+  const keys = await store.keys();
+  for (const k of keys.slice(0, Math.max(0, keys.length - IMG_CACHE_MAX))) await store.delete(k);
+}
+
+// Επιστρέφει blob: URL για την εικόνα ή null αν δεν υπάρχει. Δοκιμάζει τις διευθύνσεις με
+// τη σειρά (MTG: πρώτα με ακτογραμμή, μετά χωρίς).
+async function satelliteImage(urls) {
+  const store = await openImageCache();
+  for (const url of urls) {
+    try {
+      const cached = store && await store.match(url);
+      if (cached) return URL.createObjectURL(await cached.blob());
+
+      const resp = await fetch(url, { mode: "cors" });
+      if (!resp.ok || !(resp.headers.get("content-type") || "").startsWith("image")) continue;
+      const blob = await resp.clone().blob();
+      if (await isBlankImage(blob)) return null;     // δεν υπάρχουν δεδομένα (δεν αποθηκεύεται)
+      if (store) {
+        await store.put(url, resp);
+        trimImageCache(store);
+      }
+      return URL.createObjectURL(blob);
+    } catch {
+      /* δίκτυο ή μη έγκυρη απάντηση: δοκίμασε την επόμενη διεύθυνση */
+    }
+  }
+  return null;
+}
+
 function renderImages() {
   const sat = state.day.satellite;
   const box = $("#sat-images");
   const info = $("#sat-info");
+  const req = ++imagesRender;
+  for (const u of state.objectUrls.splice(0)) URL.revokeObjectURL(u);
   info.replaceChildren();
   let missing = 0;
+
   box.replaceChildren(...sat.moments.map((m) => {
-    const q = new URLSearchParams({ region: state.result.region.key, layer: state.layer, t: m.t_utc });
-    const fig = el("figure");
-    const img = el("img", { src: `/api/image?${q}`, alt: m.caption, loading: "lazy" });
-    img.addEventListener("error", () => {
-      img.replaceWith(msg("warn", `${m.caption}: δεν υπάρχει εικόνα για αυτή τη στιγμή.`));
-      cap.remove();
+    const urls = m.urls[state.layer];
+    const slot = el("div", { class: "img-slot" }, msg("info busy", "Φόρτωση εικόνας…"));
+    const fig = el("figure", {}, slot, el("figcaption", { text: m.caption }),
+      el("a", { href: urls[0], target: "_blank", rel: "noopener", text: "Άνοιγμα εικόνας" }));
+
+    satelliteImage(urls).then((src) => {
+      if (req !== imagesRender) {                     // ο χρήστης άλλαξε πτώση/τύπο εικόνας
+        if (src) URL.revokeObjectURL(src);
+        return;
+      }
+      if (src) {
+        state.objectUrls.push(src);
+        slot.replaceChildren(el("img", { src, alt: m.caption }));
+        return;
+      }
+      slot.replaceChildren(msg("warn", `${m.caption}: δεν υπάρχει εικόνα για αυτή τη στιγμή.`));
       if (++missing === 1 && sat.key !== "mtg") {
         info.append(msg("info", "Το NASA GIBS κρατά τις εικόνες GOES/Himawari μόνο για τις τελευταίες εβδομάδες. " +
           `Για παλαιότερες μέρες άνοιξε το αρχείο RAMMB/CIRA SLIDER: ${sat.archive} ` +
           `(διάλεξε ${m.scan_utc} UTC). Η ανάλυση με αριθμούς πιο πάνω δουλεύει κανονικά.`));
       }
     });
-    const cap = el("figcaption", { text: m.caption });
-    fig.append(img, cap,
-      el("a", { href: m.urls[state.layer], target: "_blank", rel: "noopener", text: "Άνοιγμα εικόνας" }));
     return fig;
   }));
 }

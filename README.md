@@ -41,8 +41,10 @@ pvdrops/
 web/
   index.html, style.css, app.js   UI (Plotly.js για γραφήματα)
 data/pvdrops.sqlite    η βάση δεδομένων (δημιουργείται αυτόματα)
-cache/weather/*.png    δορυφορικές εικόνες
 ```
+
+Οι δορυφορικές εικόνες δεν αποθηκεύονται στον server: ο browser τις φέρνει απευθείας από
+EUMETSAT / NASA GIBS και τις κρατά στη δική του Cache Storage (έως 200 εικόνες).
 
 ## Βάση δεδομένων (data/pvdrops.sqlite)
 
@@ -83,7 +85,6 @@ pd.read_sql("SELECT time_utc, mw FROM generation WHERE region='EU-gr' AND series
 | POST | `/api/load` | `{region, start, end, api_key?, csv?}` | `dataset_id`, στήλες, προεπισκόπηση |
 | POST | `/api/drops` | `{dataset_id, pv_cols, threshold, method, max_window, min_elev, top_n, weather}` | πτώσεις, πίνακας, σύνοψη |
 | POST | `/api/day` | `{dataset_id, index}` | γράφημα ημέρας, χάρτες σημείων, δορυφόρος |
-| GET | `/api/image` | `region, layer, t` (UTC ISO) | PNG ή 404 |
 | GET | `/api/runs` | `limit` (προαιρ.) | αποθηκευμένες εκτελέσεις |
 
 Τα φορτωμένα δεδομένα κρατιούνται στη μνήμη του server (έως 20)· μετά από επανεκκίνηση το UI τα ξαναφορτώνει αυτόματα.

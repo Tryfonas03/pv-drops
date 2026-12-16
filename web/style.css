@@ -117,6 +117,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .radios label { display: flex; gap: 6px; }
 .images { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
 .images figure { margin: 0; }
+.img-slot { min-height: 60px; }
 .images img { width: 100%; border-radius: 6px; border: 1px solid var(--border); display: block; }
 .images figcaption { font-size: .82rem; color: var(--muted); margin-top: 4px; }
 pre { background: var(--side); padding: 10px; border-radius: 6px; overflow-x: auto; font-size: .8rem; }

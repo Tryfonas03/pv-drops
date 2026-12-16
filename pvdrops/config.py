@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-CACHE_DIR = PROJECT_ROOT / "cache"          # δορυφορικές εικόνες (PNG)
+CACHE_DIR = PROJECT_ROOT / "cache"          # μόνο αν οι συναρτήσεις κληθούν με use_cache=True
 DATA_DIR = PROJECT_ROOT / "data"            # βάση SQLite (pvdrops.sqlite)
 WEB_DIR = PROJECT_ROOT / "web"
 

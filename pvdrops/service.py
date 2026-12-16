@@ -4,8 +4,8 @@
                   και την κρατά στη μνήμη για τα επόμενα βήματα
 2. run_detection  βρίσκει τις πτώσεις, προαιρετικά με ανάλυση καιρού, φτιάχνει πίνακα + σύνοψη
                   και αποθηκεύει την εκτέλεση στη βάση (πίνακες runs, drops)
-3. day_detail     δεδομένα για την «Ανάλυση ημέρας» μίας πτώσης (γράφημα, χάρτες, δορυφόρος)
-4. satellite_png  δορυφορική εικόνα για μία στιγμή
+3. day_detail     δεδομένα για την «Ανάλυση ημέρας» μίας πτώσης (γράφημα, χάρτες και τις
+                  διευθύνσεις των δορυφορικών εικόνων, που τις φέρνει ο browser)
 
 Όλες οι συναρτήσεις επιστρέφουν απλά dict· το api.py τα μετατρέπει σε JSON με to_json().
 """
@@ -28,7 +28,7 @@ from .detect import Drop, drops_table, find_drops
 from .regions import GROUPS, NEEDS_KEY, REGIONS, SOURCE_INFO, Region, expand_bbox
 from .sources import PV_COL, default_pv_columns, parse_user_csv, read_any_csv, resolution_min
 from .tsoc import page_url
-from .weather import SATELLITES, fetch_image, image_is_blank, image_url, satellite_for, satellite_time
+from .weather import SATELLITES, image_urls, satellite_for, satellite_time
 
 WEATHER_SOURCES = [
     "Ακτινοβολία: Open-Meteo Satellite Radiation API (EUMETSAT MTG/MSG, JMA Himawari, NOAA GOES)",
@@ -363,24 +363,7 @@ def day_detail(dataset_id: str, index: int) -> dict:
             "caption": (f"{title}: {satellite_time(t, step).tz_convert(tz):%H:%M} τοπική = "
                         f"{satellite_time(t, step):%H:%M} UTC"),
             "scan_utc": f"{satellite_time(t, step):%d/%m/%Y %H:%M}",
-            "urls": {l: image_url(sat_key, l, t, bbox) for l, _ in layers},
+            "urls": {l: image_urls(sat_key, l, t, bbox) for l, _ in layers},   # ο browser τις φέρνει
         } for title, t in moments],
     }
     return out
-
-
-def satellite_png(region_key: str, layer: str, t_utc: str) -> bytes | None:
-    """Δορυφορική εικόνα (PNG) ή None αν δεν υπάρχει για αυτή τη στιγμή."""
-    region = _region(region_key)
-    sat_key = satellite_for(region.center[1])
-    if layer not in {l for l, _ in SATELLITES[sat_key][1]}:
-        raise UserError(f"Άγνωστος τύπος εικόνας: {layer}")
-    try:
-        t = pd.Timestamp(t_utc)
-    except ValueError:
-        raise UserError(f"Μη έγκυρος χρόνος: {t_utc}") from None
-    t = t.tz_localize("UTC") if t.tz is None else t.tz_convert("UTC")
-    img = fetch_image(image_url(sat_key, layer, t, expand_bbox(region.bbox)))
-    if not img or image_is_blank(img):
-        return None
-    return img
