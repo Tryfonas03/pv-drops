@@ -4,6 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Drops φωτοβολταϊκών</title>
+  <script>
+    // Θέμα και γλώσσα πριν τη σχεδίαση της σελίδας (χωρίς «αναλαμπή» λευκού στο σκούρο θέμα).
+    (function () {
+      var d = document.documentElement, theme, lang;
+      try { theme = localStorage.getItem("pvdrops-theme"); lang = localStorage.getItem("pvdrops-lang"); } catch (e) {}
+      if (theme !== "dark" && theme !== "light") {
+        theme = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      if (lang !== "el" && lang !== "en") lang = /^el\b/i.test(navigator.language || "") ? "el" : "en";
+      d.setAttribute("data-theme", theme);
+      d.setAttribute("lang", lang);
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
 </head>
@@ -12,75 +25,74 @@
 
   <!-- ============================ πλαϊνή μπάρα ============================ -->
   <aside class="sidebar">
-    <h2>Ρυθμίσεις</h2>
+    <h2 data-i18n="settings">Ρυθμίσεις</h2>
 
-    <label>Περιοχή του κόσμου
+    <label><span data-i18n="world_region">Περιοχή του κόσμου</span>
       <select id="group"></select>
     </label>
-    <label>Χώρα / σύστημα
-      <input id="region-search" type="search" autocomplete="off"
-             placeholder="Αναζήτηση… (π.χ. Ελλάδα, Germany, Tokyo)">
+    <label><span data-i18n="country">Χώρα / σύστημα</span>
+      <input id="region-search" type="search" autocomplete="off" data-i18n-placeholder="search_ph">
     </label>
-    <select id="region" class="region-list" size="8" aria-label="Χώρα / σύστημα"></select>
+    <select id="region" class="region-list" size="8" data-i18n-aria="country"></select>
     <p id="region-hint" class="caption"></p>
     <p id="region-note" class="caption"></p>
 
     <div id="key-box" hidden>
-      <label><span id="key-label">Κλειδί API</span>
+      <label><span id="key-label"></span>
         <input id="api-key" type="password" autocomplete="off">
       </label>
-      <p class="caption">Δωρεάν εγγραφή: <a id="key-link" target="_blank" rel="noopener"></a></p>
+      <p class="caption"><span data-i18n="free_signup">Δωρεάν εγγραφή:</span> <a id="key-link" target="_blank" rel="noopener"></a></p>
     </div>
 
     <div id="csv-box" hidden>
-      <label>Αρχείο CSV με χρόνο και MW
+      <label><span data-i18n="csv_file">Αρχείο CSV με χρόνο και MW</span>
         <input id="csv-file" type="file" accept=".csv,.txt">
       </label>
       <div id="csv-opts" hidden>
-        <label>Στήλη χρόνου <select id="csv-time"></select></label>
+        <label><span data-i18n="time_col">Στήλη χρόνου</span> <select id="csv-time"></select></label>
         <fieldset>
-          <legend>Στήλη(-ες) Φ/Β</legend>
+          <legend data-i18n="pv_cols_csv">Στήλη(-ες) Φ/Β</legend>
           <div id="csv-pv" class="checklist"></div>
         </fieldset>
-        <label class="inline"><input id="csv-utc" type="checkbox"> Οι χρόνοι είναι σε UTC</label>
-        <label>Μονάδα
+        <label class="inline"><input id="csv-utc" type="checkbox"> <span data-i18n="times_utc">Οι χρόνοι είναι σε UTC</span></label>
+        <label><span data-i18n="unit">Μονάδα</span>
           <select id="csv-unit"><option>MW</option><option>kW</option></select>
         </label>
       </div>
     </div>
 
     <div class="row2">
-      <label>Από <input id="start" type="date"></label>
-      <label>Έως <input id="end" type="date"></label>
+      <label><span data-i18n="from">Από</span> <input id="start" type="date"></label>
+      <label><span data-i18n="to">Έως</span> <input id="end" type="date"></label>
     </div>
 
-    <label>Ελάχιστη πτώση (%) <output id="threshold-out">30</output>
+    <label><span data-i18n="min_drop">Ελάχιστη πτώση (%)</span> <output id="threshold-out">30</output>
       <input id="threshold" type="range" min="5" max="90" step="1" value="30">
     </label>
 
     <fieldset>
-      <legend>Μέθοδος μέτρησης</legend>
+      <legend data-i18n="method">Μέθοδος μέτρησης</legend>
       <label class="inline"><input type="radio" name="method" value="normalized" checked>
-        Διορθωμένη για τον ήλιο (προτείνεται)</label>
+        <span data-i18n="method_norm">Διορθωμένη για τον ήλιο (προτείνεται)</span></label>
       <label class="inline"><input type="radio" name="method" value="raw">
-        Ακατέργαστη: (αρχή−ελάχιστο)/αρχή</label>
+        <span data-i18n="method_raw">Ακατέργαστη: (αρχή−ελάχιστο)/αρχή</span></label>
     </fieldset>
 
-    <label>Μέγιστη διάρκεια πτώσης (ώρες) <output id="window-out">2</output>
+    <label><span data-i18n="max_window">Μέγιστη διάρκεια πτώσης (ώρες)</span> <output id="window-out">2</output>
       <input id="window" type="range" min="0.5" max="4" step="0.25" value="2">
     </label>
-    <label title="Αγνοεί πρωί/βράδυ, όπου η παραγωγή είναι μικρή.">Ελάχιστο ύψος ηλίου (°)
+    <label data-i18n-title="min_elev_tip"><span data-i18n="min_elev">Ελάχιστο ύψος ηλίου (°)</span>
       <output id="elev-out">15</output>
       <input id="elev" type="range" min="5" max="40" step="1" value="15">
     </label>
-    <label>Πόσες πτώσεις να δείξει (οι μεγαλύτερες)
+    <label><span data-i18n="top_n">Πόσες πτώσεις να δείξει (οι μεγαλύτερες)</span>
       <input id="top-n" type="number" min="1" max="200" value="10">
     </label>
-    <label class="inline" title="Κατεβάζει ακτινοβολία δορυφόρου, νέφωση ERA5 και σκόνη για κάθε μέρα με πτώση.">
-      <input id="weather" type="checkbox" checked> Ανάλυση καιρού για όλες τις πτώσεις
+    <label class="inline" data-i18n-title="weather_tip">
+      <input id="weather" type="checkbox" checked> <span data-i18n="weather">Ανάλυση καιρού για όλες τις πτώσεις</span>
     </label>
 
-    <button id="run" class="primary">Βρες drops</button>
+    <button id="run" class="primary" data-i18n="run">Βρες drops</button>
 
     <hr>
     <div id="sources" class="caption"></div>
@@ -88,18 +100,27 @@
 
   <!-- ============================ κύρια περιοχή ============================ -->
   <main>
-    <h1>Drops φωτοβολταϊκής παραγωγής και νέφωση</h1>
+    <header class="topbar">
+      <h1 data-i18n="title">Drops φωτοβολταϊκής παραγωγής και νέφωση</h1>
+      <div class="toolbar">
+        <select id="lang" data-i18n-aria="language">
+          <option value="el">Ελληνικά</option>
+          <option value="en">English</option>
+        </select>
+        <button id="theme-toggle" type="button" class="icon"></button>
+      </div>
+    </header>
 
     <div id="status"></div>
 
     <div id="results" hidden>
       <details id="dataset-box">
-        <summary>Δεδομένα πηγής και επιλογή σειράς φωτοβολταϊκών</summary>
+        <summary data-i18n="dataset_summary">Δεδομένα πηγής και επιλογή σειράς φωτοβολταϊκών</summary>
         <fieldset>
-          <legend>Σειρά(-ές) που αντιστοιχούν στα φωτοβολταϊκά (αθροίζονται)</legend>
+          <legend data-i18n="pv_series">Σειρά(-ές) που αντιστοιχούν στα φωτοβολταϊκά (αθροίζονται)</legend>
           <div id="pv-cols" class="checklist"></div>
         </fieldset>
-        <p id="tsoc-note" class="caption" hidden>Η διεσπαρμένη παραγωγή του ΔΣΜΚ είναι <b>εκτίμηση</b> (τα οικιακά δεν μετρούνται).</p>
+        <p id="tsoc-note" class="caption" hidden data-i18n-html="tsoc_note"></p>
         <p id="dataset-caption" class="caption"></p>
         <div class="table-wrap"><table id="preview"></table></div>
       </details>
@@ -109,26 +130,25 @@
       <div id="result-warnings"></div>
 
       <nav class="tabs" id="tabs" hidden>
-        <button data-tab="list" class="active">Λίστα πτώσεων</button>
-        <button data-tab="day">Ανάλυση ημέρας</button>
-        <button data-tab="math">Σύνοψη και εξίσωση</button>
+        <button data-tab="list" class="active" data-i18n="tab_list">Λίστα πτώσεων</button>
+        <button data-tab="day" data-i18n="tab_day">Ανάλυση ημέρας</button>
+        <button data-tab="math" data-i18n="tab_math">Σύνοψη και εξίσωση</button>
       </nav>
 
       <section id="tab-list" class="tab">
         <div class="table-wrap"><table id="drops-table"></table></div>
-        <button id="download">Κατέβασε τον πίνακα (CSV)</button>
+        <button id="download" data-i18n="download">Κατέβασε τον πίνακα (CSV)</button>
       </section>
 
       <section id="tab-day" class="tab" hidden>
-        <label>Διάλεξε πτώση <select id="drop-select"></select></label>
+        <label><span data-i18n="choose_drop">Διάλεξε πτώση</span> <select id="drop-select"></select></label>
         <div id="day-status"></div>
         <div id="day-content" hidden>
           <div class="metrics" id="metrics"></div>
           <p id="day-caption" class="caption"></p>
           <div id="day-chart" class="chart"></div>
           <div class="cols2" id="maps"></div>
-          <p id="maps-caption" class="caption" hidden>Κάθε κουκκίδα είναι σημείο όπου μετρήθηκε η ακτινοβολία από δορυφόρο:
-            πράσινο = καθαρός ουρανός (k≈1), κόκκινο = σύννεφο (k&lt;0.6).</p>
+          <p id="maps-caption" class="caption" hidden data-i18n-html="maps_caption"></p>
 
           <h4 id="sat-title"></h4>
           <div id="sat-layers" class="radios"></div>
@@ -137,7 +157,7 @@
           <p id="sat-caption" class="caption"></p>
 
           <details>
-            <summary>Όλες οι μετρικές της πτώσης</summary>
+            <summary data-i18n="all_metrics">Όλες οι μετρικές της πτώσης</summary>
             <pre id="metrics-json"></pre>
             <div id="day-errors"></div>
           </details>

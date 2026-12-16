@@ -25,16 +25,17 @@ import pandas as pd
 from . import db
 from .classify import analyse, regression, spatial_stats
 from .detect import Drop, drops_table, find_drops
-from .regions import GROUPS, NEEDS_KEY, REGIONS, SOURCE_INFO, Region, expand_bbox
+from .i18n import LANG, tr
+from .regions import GROUPS, NEEDS_KEY, REGIONS, SOURCE_INFO, SOURCE_INFO_EN, Region, expand_bbox
 from .sources import PV_COL, default_pv_columns, parse_user_csv, read_any_csv, resolution_min
 from .tsoc import page_url
 from .weather import SATELLITES, image_urls, satellite_for, satellite_time
 
-WEATHER_SOURCES = [
-    "Ακτινοβολία: Open-Meteo Satellite Radiation API (EUMETSAT MTG/MSG, JMA Himawari, NOAA GOES)",
-    "Νέφωση: Open-Meteo Historical (ERA5, ωριαία)",
-    "Σκόνη: Open-Meteo Air Quality (CAMS, ωριαία)",
-]
+
+
+def _source_info(source: str) -> str:
+    """Περιγραφή της πηγής στη γλώσσα του αιτήματος."""
+    return (SOURCE_INFO_EN if LANG.get() == "en" else SOURCE_INFO)[source]
 
 
 class UserError(ValueError):
@@ -76,14 +77,14 @@ def _region(key: str) -> Region:
     try:
         return REGIONS[key]
     except KeyError:
-        raise UserError(f"Άγνωστη περιοχή: {key}") from None
+        raise UserError(tr("unknown_region", key=key)) from None
 
 
 def _parse_date(s: str) -> date:
     try:
         return date.fromisoformat(str(s))
     except ValueError:
-        raise UserError(f"Μη έγκυρη ημερομηνία: {s}") from None
+        raise UserError(tr("bad_date", value=s)) from None
 
 
 # ---------------------------------------------------------------- κατάλογος περιοχών
@@ -93,15 +94,17 @@ def catalog() -> dict:
         if r.source == "csv":   # χωρίς δημόσια πηγή δεδομένων: δεν εμφανίζονται στο UI
             continue
         sat = satellite_for(r.center[1])
-        item = {"key": r.key, "name": r.name, "en": r.en, "code": r.code, "group": r.group, "source": r.source,
-                "timezone": r.timezone, "note": r.note, "source_info": SOURCE_INFO[r.source],
-                "satellite": SATELLITES[sat][0]}
+        item = {"key": r.key, "name": r.name, "name_en": r.name_en, "en": r.en, "code": r.code,
+                "group": r.group, "source": r.source, "timezone": r.timezone,
+                "note": r.note, "note_en": r.note_en,
+                "source_info": SOURCE_INFO[r.source], "source_info_en": SOURCE_INFO_EN[r.source],
+                "satellite": sat}
         if r.source in NEEDS_KEY:
             env, link = NEEDS_KEY[r.source]
             item["key_env"], item["key_link"] = env, link
             item["key_from_env"] = bool(os.environ.get(env))
         regions.append(item)
-    return {"groups": GROUPS, "regions": regions, "weather_sources": WEATHER_SOURCES,
+    return {"groups": GROUPS, "regions": regions,
             "max_date": (date.today() - timedelta(days=1)).isoformat()}
 
 
@@ -109,7 +112,7 @@ def csv_preview(content_b64: str) -> dict:
     try:
         df = read_any_csv(base64.b64decode(content_b64))
     except Exception as e:
-        raise UserError(f"Δεν διαβάστηκε το CSV: {e}") from None
+        raise UserError(tr("csv_unreadable", err=e)) from None
     return {"columns": [str(c) for c in df.columns],
             "rows": df.head(5).astype(object).where(df.head(5).notna(), None).values.tolist()}
 
@@ -141,7 +144,7 @@ def _remember(store: OrderedDict, key, value, limit: int):
 def _dataset(dataset_id: str) -> Dataset:
     ds = _DATASETS.get(dataset_id)
     if ds is None:
-        raise NotFound("Τα δεδομένα δεν υπάρχουν πια στον server. Πάτα ξανά «Βρες drops».")
+        raise NotFound(tr("dataset_missing"))
     return ds
 
 
@@ -149,18 +152,18 @@ def load_dataset(region_key: str, start: str, end: str, api_key: str = "", csv: 
     region = _region(region_key)
     d0, d1 = _parse_date(start), _parse_date(end)
     if d1 < d0:
-        raise UserError("Η ημερομηνία τέλους είναι πριν την αρχή.")
+        raise UserError(tr("end_before_start"))
 
     warnings: list[str] = []
     if region.source == "csv":
         if not csv or not csv.get("content_b64") or not csv.get("pv_cols") or not csv.get("time_col"):
-            raise UserError("Ανέβασε CSV (στήλη χρόνου + στήλη MW ή kW) και διάλεξε τις στήλες.")
+            raise UserError(tr("csv_required"))
         try:
             s = parse_user_csv(base64.b64decode(csv["content_b64"]), csv["time_col"], list(csv["pv_cols"]),
                                region.timezone, bool(csv.get("in_utc")),
                                0.001 if csv.get("unit") == "kW" else 1.0)
         except Exception as e:
-            raise UserError(f"Δεν διαβάστηκε το CSV: {e}") from None
+            raise UserError(tr("csv_unreadable", err=e)) from None
         gen = s.rename(PV_COL).to_frame()
         lo, hi = pd.Timestamp(d0, tz=region.timezone), pd.Timestamp(d1 + timedelta(days=1), tz=region.timezone)
         gen = gen[(gen.index >= lo) & (gen.index < hi)]
@@ -171,15 +174,14 @@ def load_dataset(region_key: str, start: str, end: str, api_key: str = "", csv: 
         gen, problems = db.get_generation(region, d0, d1, api_key=api_key)
         if problems:
             if gen.empty:
-                msg = f"Δεν κατέβηκαν δεδομένα ({SOURCE_INFO[region.source]}): {'; '.join(problems)}"
+                msg = tr("download_failed", source=_source_info(region.source), details="; ".join(problems))
                 if region.source == "tsoc":
-                    msg += f" — Δοκίμασε να ανοίξεις τη σελίδα: {page_url(d0)}"
+                    msg += tr("tsoc_try_page", url=page_url(d0))
                 raise RuntimeError(msg)
-            warnings += [f"Δεν ανανεώθηκαν οι μέρες {p} (χρησιμοποιούνται όσα υπάρχουν στη βάση)."
-                         for p in problems]
+            warnings += [tr("not_refreshed", days=p) for p in problems]
 
     if gen.empty:
-        raise UserError("Η πηγή δεν επέστρεψε δεδομένα για αυτές τις ημερομηνίες.")
+        raise UserError(tr("no_data"))
 
     ds = Dataset(uuid.uuid4().hex, region, d0, d1, gen)
     _remember(_DATASETS, ds.id, ds, _MAX_DATASETS)
@@ -191,7 +193,7 @@ def load_dataset(region_key: str, start: str, end: str, api_key: str = "", csv: 
         "preview": {"columns": ["Χρόνος", *map(str, gen.columns)],
                     "rows": [[_wall(t), *row] for t, row in zip(head.index, head.to_numpy().tolist())]},
         "n_rows": len(gen),
-        "source_info": SOURCE_INFO[region.source],
+        "source_info": _source_info(region.source),
         "is_tsoc": region.source == "tsoc",
         "timezone": region.timezone,
         "warnings": warnings,
@@ -212,9 +214,9 @@ def run_detection(dataset_id: str, pv_cols: list[str], threshold: float = 30, me
     region, gen = ds.region, ds.gen
     pv_cols = [c for c in pv_cols if c in gen.columns]
     if not pv_cols:
-        raise UserError("Διάλεξε τη στήλη των φωτοβολταϊκών.")
+        raise UserError(tr("choose_pv"))
     if method not in ("normalized", "raw"):
-        raise UserError("Η μέθοδος πρέπει να είναι normalized ή raw.")
+        raise UserError(tr("bad_method"))
 
     pv = gen[pv_cols].sum(axis=1, min_count=1).rename("PV")
     res_min = resolution_min(pv)
@@ -290,11 +292,11 @@ def _summary(table: pd.DataFrame) -> dict:
 def day_detail(dataset_id: str, index: int) -> dict:
     ds = _dataset(dataset_id)
     if not ds.result:
-        raise UserError("Δεν έχει γίνει ακόμα εύρεση drops.")
+        raise UserError(tr("no_detection"))
     region = ds.region
     drops: list[Drop] = ds.result["drops"]
     if not 0 <= index < len(drops):
-        raise UserError("Μη έγκυρη πτώση.")
+        raise UserError(tr("bad_drop"))
     d = drops[index]
     a = ds.result["analyses"][index]
     w = load_weather(region.key, d.day)
@@ -314,9 +316,10 @@ def day_detail(dataset_id: str, index: int) -> dict:
             "duration_min": d.duration_min,
             "start_local": _wall(d.start_local), "min_local": _wall(d.min_local),
             "recovery_local": _wall(d.recovery_local) if d.recovery_local is not None else None,
-            "caption": (f"Τοπική ώρα {d.start_local:%H:%M}–{d.min_local:%H:%M} ({tz}, "
-                        f"UTC{d.start_local:%z}) = UTC {d.start_utc:%H:%M}–{d.min_utc:%H:%M}. "
-                        "Ο δορυφόρος και τα καιρικά δεδομένα είναι σε UTC· εδώ όλα έχουν ευθυγραμμιστεί."),
+            # ώρες για τη λεζάντα (το κείμενο το φτιάχνει ο browser στη γλώσσα του χρήστη)
+            "start_hm": f"{d.start_local:%H:%M}", "min_hm": f"{d.min_local:%H:%M}",
+            "start_utc_hm": f"{d.start_utc:%H:%M}", "min_utc_hm": f"{d.min_utc:%H:%M}",
+            "utc_offset": f"{d.start_local:%z}"[:3] + ":" + f"{d.start_local:%z}"[3:],
             "date_label": f"{d.start_local:%d/%m/%Y}",
         },
         "analysis": a,
@@ -337,33 +340,33 @@ def day_detail(dataset_id: str, index: int) -> dict:
         snap = sat[sat["time"] == a["sat_time_min_utc"]]
         before = sat[sat["time"] <= d.start_utc + pd.Timedelta(minutes=5)]
         before = before[before["time"] == before["time"].max()] if not before.empty else before
-        for frame, title in ((before, "Λίγο πριν την πτώση"), (snap, "Στο ελάχιστο")):
+        for frame, kind in ((before, "before"), (snap, "min")):
             if frame.empty:
                 continue
             k_by_pt = dict(zip(frame["point"], frame["k"]))
             t = frame["time"].iloc[0]
             out["maps"].append({
-                "title": f"{title}: {t.tz_convert(tz):%H:%M} τοπική / {t:%H:%M} UTC",
+                "kind": kind, "local": f"{t.tz_convert(tz):%H:%M}", "utc": f"{t:%H:%M}",
                 "points": [{"name": n, "lat": la, "lon": lo, "k": k_by_pt.get(n)}
                            for n, (la, lo) in region.points.items() if n in k_by_pt],
             })
 
     # Δορυφορικές εικόνες της ίδιας στιγμής
     sat_key = satellite_for(region.center[1])
-    sat_name, layers, step, archive = SATELLITES[sat_key]
+    _, layers, step, archive = SATELLITES[sat_key]
     bbox = expand_bbox(region.bbox)
-    moments = [("Αρχή πτώσης", d.start_utc), ("Ελάχιστο", d.min_utc)]
+    moments = [("start", d.start_utc), ("min", d.min_utc)]
     if d.recovery_local is not None:
-        moments.append(("Ανάκαμψη", d.recovery_local.tz_convert("UTC")))
+        moments.append(("recovery", d.recovery_local.tz_convert("UTC")))
     out["satellite"] = {
-        "key": sat_key, "name": sat_name, "step": step, "archive": archive,
-        "layers": [{"id": l, "label": lab} for l, lab in layers],
+        "key": sat_key, "step": step, "archive": archive,       # ονόματα/ετικέτες: στον browser
+        "layers": [l for l, _ in layers],
         "moments": [{
-            "title": title, "t_utc": t.isoformat(),
-            "caption": (f"{title}: {satellite_time(t, step).tz_convert(tz):%H:%M} τοπική = "
-                        f"{satellite_time(t, step):%H:%M} UTC"),
+            "kind": kind, "t_utc": t.isoformat(),
+            "local": f"{satellite_time(t, step).tz_convert(tz):%H:%M}",
+            "utc": f"{satellite_time(t, step):%H:%M}",
             "scan_utc": f"{satellite_time(t, step):%d/%m/%Y %H:%M}",
             "urls": {l: image_urls(sat_key, l, t, bbox) for l, _ in layers},   # ο browser τις φέρνει
-        } for title, t in moments],
+        } for kind, t in moments],
     }
     return out

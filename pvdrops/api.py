@@ -9,6 +9,8 @@ Endpoints (όλα επιστρέφουν JSON). Οι δορυφορικές ει
                                            min_elev, top_n, weather} → πτώσεις, πίνακας, σύνοψη
     POST /api/day                         {dataset_id, index} → ανάλυση μίας πτώσης
     GET  /api/runs?limit=50               αποθηκευμένες εκτελέσεις (βάση SQLite)
+
+Γλώσσα μηνυμάτων: κεφαλίδα X-Lang: el | en (ή ?lang=). Προεπιλογή ελληνικά.
 """
 from __future__ import annotations
 
@@ -21,80 +23,95 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import db, service
+from . import db, i18n, service
 from .config import WEB_DIR
 
 log = logging.getLogger("pvdrops")
 
 
-def _ok(data) -> JSONResponse:
-    return JSONResponse(service.to_json(data))
+def _lang(request: Request) -> str:
+    return i18n.norm_lang(request.headers.get("x-lang") or request.query_params.get("lang"))
 
 
-async def _call(fn, *args, **kwargs) -> Response:
-    """Τρέχει τη (μπλοκάρουσα) δουλειά σε thread και μετατρέπει τα λάθη σε JSON."""
+def _error(msg: str, status: int, **extra) -> JSONResponse:
+    return JSONResponse({"error": msg, **extra}, status_code=status)
+
+
+def _in_lang(lang: str, fn, *args, **kwargs):
+    """Τρέχει τη fn με ορισμένη τη γλώσσα του αιτήματος (για τα μηνύματα του tr())."""
+    token = i18n.LANG.set(lang)
     try:
-        return _ok(await run_in_threadpool(fn, *args, **kwargs))
+        return fn(*args, **kwargs)
+    finally:
+        i18n.LANG.reset(token)
+
+
+async def _call(request: Request, fn, *args, **kwargs) -> Response:
+    """Τρέχει τη (μπλοκάρουσα) δουλειά σε thread και μετατρέπει τα λάθη σε JSON."""
+    lang = _lang(request)
+    try:
+        return JSONResponse(service.to_json(await run_in_threadpool(_in_lang, lang, fn, *args, **kwargs)))
     except service.NotFound as e:
-        return JSONResponse({"error": str(e), "code": "dataset_missing"}, status_code=404)
+        return _error(str(e), 404, code="dataset_missing")
     except service.UserError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
+        return _error(str(e), 400)
     except RuntimeError as e:          # αποτυχία εξωτερικής πηγής
-        return JSONResponse({"error": str(e)}, status_code=502)
+        return _error(str(e), 502)
     except Exception as e:             # pragma: no cover
         log.exception("Σφάλμα στο API")
-        return JSONResponse({"error": f"{type(e).__name__}: {e}"}, status_code=500)
+        return _error(i18n.tr("server_error", lang, err=f"{type(e).__name__}: {e}"), 500)
 
 
-async def _body(request: Request) -> dict:
+async def _body(request: Request) -> dict | None:
     try:
         data = await request.json()
     except Exception:
         data = None
-    if not isinstance(data, dict):
-        raise service.UserError("Αναμενόταν JSON αντικείμενο.")
-    return data
+    return data if isinstance(data, dict) else None
+
+
+def _bad_json(request: Request) -> JSONResponse:
+    return _error(i18n.tr("expected_json", _lang(request)), 400)
 
 
 async def regions(request: Request) -> Response:
-    return await _call(service.catalog)
+    return await _call(request, service.catalog)
 
 
 async def csv_preview(request: Request) -> Response:
-    try:
-        body = await _body(request)
-    except service.UserError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    return await _call(service.csv_preview, body.get("content_b64", ""))
+    b = await _body(request)
+    if b is None:
+        return _bad_json(request)
+    return await _call(request, service.csv_preview, b.get("content_b64", ""))
 
 
 async def load(request: Request) -> Response:
-    try:
-        b = await _body(request)
-    except service.UserError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    return await _call(service.load_dataset, b.get("region", ""), b.get("start", ""), b.get("end", ""),
+    b = await _body(request)
+    if b is None:
+        return _bad_json(request)
+    return await _call(request, service.load_dataset, b.get("region", ""), b.get("start", ""), b.get("end", ""),
                        api_key=b.get("api_key", "") or "", csv=b.get("csv"))
 
 
 async def drops(request: Request) -> Response:
-    try:
-        b = await _body(request)
-    except service.UserError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    return await _call(service.run_detection, b.get("dataset_id", ""), b.get("pv_cols") or [],
+    b = await _body(request)
+    if b is None:
+        return _bad_json(request)
+    return await _call(request, service.run_detection, b.get("dataset_id", ""), b.get("pv_cols") or [],
                        threshold=b.get("threshold", 30), method=b.get("method", "normalized"),
                        max_window=b.get("max_window", 2.0), min_elev=b.get("min_elev", 15),
                        top_n=b.get("top_n", 10), weather=bool(b.get("weather", True)))
 
 
 async def day(request: Request) -> Response:
+    b = await _body(request)
+    if b is None:
+        return _bad_json(request)
     try:
-        b = await _body(request)
         index = int(b.get("index", 0))
-    except (service.UserError, TypeError, ValueError) as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    return await _call(service.day_detail, b.get("dataset_id", ""), index)
+    except (TypeError, ValueError):
+        return _error(i18n.tr("bad_drop", _lang(request)), 400)
+    return await _call(request, service.day_detail, b.get("dataset_id", ""), index)
 
 
 async def runs(request: Request) -> Response:
@@ -102,7 +119,7 @@ async def runs(request: Request) -> Response:
         limit = int(request.query_params.get("limit", 50))
     except ValueError:
         limit = 50
-    return await _call(db.list_runs, max(1, min(limit, 500)))
+    return await _call(request, db.list_runs, max(1, min(limit, 500)))
 
 
 app = Starlette(routes=[

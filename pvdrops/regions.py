@@ -19,7 +19,7 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 EUROPE, ASIA, AFRICA = "Ευρώπη", "Ασία", "Αφρική"
 N_AMERICA, S_AMERICA, OCEANIA = "Βόρεια Αμερική", "Νότια Αμερική", "Ωκεανία"
@@ -39,6 +39,8 @@ class Region:
     island: bool = False
     note: str = ""
     en: str = ""                                # αγγλικά ονόματα / λέξεις για την αναζήτηση
+    name_en: str = ""                           # όνομα στα αγγλικά (για το αγγλικό UI)
+    note_en: str = ""                           # σημείωση στα αγγλικά
 
     @property
     def center(self) -> tuple[float, float]:
@@ -199,6 +201,51 @@ for _code, _nm, _grp, _tz, _bb, _pts, _en in _CSV:
                     named_points=_pts, island=True,
                     note="Δεν υπάρχει δημόσια χρονοσειρά· ανέβασε CSV (χρόνος + MW).", en=_en))
 
+# ======================================================================= αγγλικά (UI στα αγγλικά)
+NAME_EN = {
+    "CY": "Cyprus",
+    "OKI": "Japan – Okinawa (Okinawa Electric)",
+    "JP-01": "Japan – Hokkaido (Hokkaido Electric)", "JP-02": "Japan – Tohoku (Tohoku Electric)",
+    "JP-03": "Japan – Tokyo / Kanto (TEPCO)", "JP-05": "Japan – Hokuriku (Hokuriku Electric)",
+    "JP-06": "Japan – Kansai (Kansai Electric)", "JP-07": "Japan – Chugoku (Chugoku Electric)",
+    "JP-08": "Japan – Shikoku (Shikoku Electric)", "JP-09": "Japan – Kyushu (Kyushu Electric)",
+    "US-CAISO": "USA – California (CAISO)", "US-ERCO": "USA – Texas (ERCOT)", "US-FPL": "USA – Florida (FPL)",
+    "US-PJM": "USA – PJM (Mid-Atlantic)", "US-MISO": "USA – MISO (Midwest)", "US-NYIS": "USA – New York (NYISO)",
+    "US-ISNE": "USA – New England (ISO-NE)", "US-SWPP": "USA – Southwest Power Pool",
+    "US-DUK": "USA – Duke Energy Carolinas", "US-SOCO": "USA – Southern Company",
+    "US-AZPS": "USA – Arizona (APS)", "US-NEVP": "USA – Nevada (NV Energy)",
+    "WA": "Australia – Western Australia (SWIS / WEM)", "AU-QLD1": "Australia – Queensland (NEM)",
+    "AU-NSW1": "Australia – New South Wales (NEM)", "AU-VIC1": "Australia – Victoria (NEM)",
+    "AU-SA1": "Australia – South Australia (NEM)", "AU-TAS1": "Australia – Tasmania (NEM)",
+    "EU-gr": "Greece", "EU-es": "Spain (mainland)", "EU-pt": "Portugal", "EU-it": "Italy", "EU-de": "Germany",
+    "EU-fr": "France", "EU-nl": "Netherlands", "EU-be": "Belgium", "EU-lu": "Luxembourg", "EU-at": "Austria",
+    "EU-ch": "Switzerland", "EU-pl": "Poland", "EU-cz": "Czechia", "EU-sk": "Slovakia", "EU-hu": "Hungary",
+    "EU-si": "Slovenia", "EU-hr": "Croatia", "EU-ba": "Bosnia and Herzegovina", "EU-rs": "Serbia",
+    "EU-me": "Montenegro", "EU-mk": "North Macedonia", "EU-xk": "Kosovo", "EU-bg": "Bulgaria",
+    "EU-ro": "Romania", "EU-md": "Moldova", "EU-ua": "Ukraine", "EU-ge": "Georgia", "EU-dk": "Denmark",
+    "EU-se": "Sweden", "EU-no": "Norway", "EU-fi": "Finland", "EU-ee": "Estonia", "EU-lv": "Latvia",
+    "EU-lt": "Lithuania", "EU-ie": "Ireland", "EU-uk": "United Kingdom",
+    "CSV-HI": "Hawaii – Oahu (your CSV)", "CSV-GC": "Canary Islands – Gran Canaria (your CSV)",
+    "CSV-TF": "Canary Islands – Tenerife (your CSV)", "CSV-RE": "Réunion (your CSV)",
+    "CSV-PR": "Puerto Rico (your CSV)", "CSV-MT": "Malta (your CSV)", "CSV-CR": "Crete (your CSV)",
+    "CSV-ML": "Mallorca (your CSV)",
+}
+NOTE_EN_BY_SOURCE = {
+    "tsoc": "TSOC: distributed generation (estimate), 15 min.",
+    "ec": "Energy-Charts (Fraunhofer ISE), 15 or 60 min depending on the country.",
+    "jp": "Grid company area supply–demand data (エリア需給実績), 30 min (half-hour average).",
+    "caiso": "CAISO Today's Outlook, 5 min.",
+    "eia": "EIA-930, hourly (average power over the hour).",
+    "oe": "NEM time = UTC+10 all year.",
+    "csv": "No public time series; upload a CSV (time + MW).",
+}
+NOTE_EN_BY_KEY = {
+    "OKI": "Okinawa Electric area supply–demand data (エリア需給実績), 30 min (half-hour average).",
+    "WA": "Open Electricity: utility 5 min + rooftop 30 min (interpolated).",
+}
+R = [replace(r, name_en=NAME_EN.get(r.key, r.name),
+             note_en=NOTE_EN_BY_KEY.get(r.key, NOTE_EN_BY_SOURCE.get(r.source, r.note))) for r in R]
+
 REGIONS: dict[str, Region] = {r.key: r for r in R}
 
 SOURCE_INFO = {
@@ -209,6 +256,15 @@ SOURCE_INFO = {
     "eia": "U.S. EIA API v2 – electricity/rto/fuel-type-data, SUN (ωριαία, UTC)",
     "jp": "Ιαπωνική εταιρεία δικτύου – エリア需給実績 CSV, 太陽光 (30 λεπτά, ώρα Ιαπωνίας)",
     "csv": "Αρχείο CSV του χρήστη",
+}
+SOURCE_INFO_EN = {
+    "tsoc": "TSOC – Archive of total daily system generation (15 min, local time)",
+    "ec": "Energy-Charts API (Fraunhofer ISE, CC BY 4.0) – public_power, Solar",
+    "caiso": "CAISO Today's Outlook – fuelsource.csv (5 min, Pacific time)",
+    "oe": "Open Electricity API v4 (AEMO) – power, solar_utility + solar_rooftop",
+    "eia": "U.S. EIA API v2 – electricity/rto/fuel-type-data, SUN (hourly, UTC)",
+    "jp": "Japanese grid company – エリア需給実績 CSV, 太陽光 (30 min, Japan time)",
+    "csv": "User CSV file",
 }
 NEEDS_KEY = {"oe": ("OPENELECTRICITY_API_KEY", "https://platform.openelectricity.org.au"),
              "eia": ("EIA_API_KEY", "https://www.eia.gov/opendata/register.php")}

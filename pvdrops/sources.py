@@ -20,6 +20,7 @@ import pandas as pd
 import requests
 
 from .config import CACHE_DIR, HEADERS
+from .i18n import tr
 from .regions import Region
 from .tsoc import fetch_generation, guess_pv_column
 
@@ -140,8 +141,7 @@ def fetch_caiso(tz: str, start: date, end: date, progress=None, use_cache: bool 
         if progress:
             progress((n + 1) / days)
     if not parts:
-        raise RuntimeError("Το CAISO δεν έδωσε αρχεία για αυτές τις μέρες "
-                           f"(π.χ. {CAISO_URL.format(d=start)}).")
+        raise RuntimeError(tr("caiso_no_files", url=CAISO_URL.format(d=start)))
     return _finish(pd.concat(parts), tz, start, end)
 
 
@@ -152,7 +152,7 @@ OE_URL = "https://api.openelectricity.org.au/v4/data/network/{net}"
 def fetch_open_electricity(code: str, tz: str, start: date, end: date, api_key: str,
                            progress=None, use_cache: bool = True) -> pd.DataFrame:
     if not api_key:
-        raise RuntimeError("Χρειάζεται δωρεάν κλειδί Open Electricity (platform.openelectricity.org.au).")
+        raise RuntimeError(tr("key_required_oe"))
     net = "WEM" if code == "WEM" else "NEM"
     utility, rooftop = [], []
     chunks = list(_chunks(start, end, 7))
@@ -201,7 +201,7 @@ EIA_URL = "https://api.eia.gov/v2/electricity/rto/fuel-type-data/data/"
 def fetch_eia(code: str, tz: str, start: date, end: date, api_key: str, progress=None,
               use_cache: bool = True) -> pd.DataFrame:
     if not api_key:
-        raise RuntimeError("Χρειάζεται δωρεάν κλειδί EIA (eia.gov/opendata/register.php).")
+        raise RuntimeError(tr("key_required_eia"))
     rows = []
     chunks = list(_chunks(start - timedelta(days=1), end + timedelta(days=1), 60))
     for n, (a, b) in enumerate(chunks):
@@ -333,7 +333,7 @@ def fetch_region(region: Region, start: date, end: date, api_key: str = "", prog
         return fetch_eia(region.code, tz, start, end, api_key, progress, use_cache=c)
     if src == "jp":
         return fetch_japan(region.code, tz, start, end, progress, use_cache=c)
-    raise RuntimeError("Για αυτή την περιοχή ανέβασε δικό σου αρχείο CSV.")
+    raise RuntimeError(tr("csv_region"))
 
 
 def default_pv_columns(df: pd.DataFrame) -> list[str]:

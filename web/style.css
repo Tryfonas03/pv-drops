@@ -9,6 +9,25 @@
   --info: #e8f1fb;
   --warn: #fff6dc;
   --error: #fdeaea;
+  --input: #ffffff;
+  --link: #1a5fb4;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #14161c;
+  --side: #1c1f27;
+  --text: #e6e8ee;
+  --muted: #9aa1ad;
+  --border: #2e333d;
+  --accent: #d4a017;
+  --accent-dark: #b88a12;
+  --info: #1d2b3d;
+  --warn: #3a3220;
+  --error: #3d2224;
+  --input: #232731;
+  --link: #8ab4f8;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -42,11 +61,11 @@ body {
 .sidebar select, .sidebar input[type=date], .sidebar input[type=number],
 .sidebar input[type=password], .sidebar input[type=file] {
   display: block; width: 100%; margin-top: 4px; padding: 6px 8px;
-  border: 1px solid var(--border); border-radius: 6px; background: #fff; font: inherit;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: var(--text); font: inherit;
 }
 .sidebar input[type=search] {
   display: block; width: 100%; margin-top: 4px; padding: 6px 8px;
-  border: 1px solid var(--border); border-radius: 6px; background: #fff; font: inherit;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: var(--text); font: inherit;
 }
 .sidebar select.region-list { margin-top: -4px; padding: 2px; }
 .sidebar select.region-list option { padding: 3px 6px; border-radius: 4px; }
@@ -62,7 +81,7 @@ legend { font-size: .85rem; color: var(--muted); padding: 0 4px; }
 
 button {
   font: inherit; padding: 7px 14px; border-radius: 6px; cursor: pointer;
-  border: 1px solid var(--border); background: #fff;
+  border: 1px solid var(--border); background: var(--input); color: var(--text);
 }
 button:hover { border-color: var(--accent); }
 button.primary {
@@ -78,7 +97,15 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 20px 0 12px; }
 
 /* ---------- main ---------- */
 main { flex: 1; min-width: 0; padding: 22px 32px 60px; }
-h1 { margin: 0 0 16px; font-size: 1.7rem; }
+h1 { margin: 0; font-size: 1.7rem; }
+a { color: var(--link); }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 0 0 16px; }
+.toolbar { display: flex; gap: 8px; align-items: center; }
+.toolbar select {
+  padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--input); color: var(--text); font: inherit;
+}
+button.icon { padding: 5px 10px; font-size: 1.1rem; line-height: 1.2; }
 h3 { margin: 20px 0 4px; }
 
 .msg { padding: 10px 14px; border-radius: 6px; margin: 10px 0; }
@@ -102,7 +129,7 @@ th { background: var(--side); position: sticky; top: 0; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 18px 0 14px; }
-.tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
+.tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--text); }
 .tabs button.active { border-bottom-color: var(--accent); font-weight: 600; }
 
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 14px 0; }
@@ -124,7 +151,10 @@ pre { background: var(--side); padding: 10px; border-radius: 6px; overflow-x: au
 .equation { font-size: 1.15rem; text-align: center; margin: 14px 0; font-family: "Cambria Math", "Times New Roman", serif; }
 
 @media (max-width: 900px) {
-  .layout { flex-direction: column; }
+  .layout { flex-direction: column; position: relative; }
+  /* Γλώσσα και θέμα πάνω δεξιά, δίπλα στο «Ρυθμίσεις» (όχι κάτω από την πλαϊνή μπάρα). */
+  .toolbar { position: absolute; top: 14px; right: 18px; z-index: 5; }
+  .sidebar h2 { padding-right: 190px; min-height: 34px; display: flex; align-items: center; }
   .sidebar { width: auto; height: auto; position: static; }
   .cols2 { grid-template-columns: 1fr; }
   main { padding: 18px; }
